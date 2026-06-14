@@ -49,11 +49,13 @@ int main() {
     const std::string processName = "ApproximatelyUp.exe"; 
     const std::string moduleName = "GameAssembly.dll";
     
-    // Адрес инструкции 'sub edi, eax' (0xD41631)
-    const uintptr_t offset = 0x108EDC;                  
+    // !!! ВСТАВЬ СЮДА ОФФСЕТ (RVA), КОТОРЫЙ НАЙДЕШЬ В dnSpy !!!
+    const uintptr_t offset = 0x17F294;                  
     
-    // Заменяем начало функции на 'xor eax, eax; ret' (31 C0 C3)
-    std::vector<unsigned char> patch = { 0x31, 0xC0, 0xC3 }; 
+    // Ассемблерный патч:
+    // mov eax, 0x000F423F  (999999 в десятичной системе) -> B8 3F 42 0F 00
+    // ret                                                -> C3
+    std::vector<unsigned char> patch = { 0xB8, 0x3F, 0x42, 0x0F, 0x00, 0xC3 }; 
     // =================
 
     std::cout << "[*] Searching for process: " << processName << "..." << std::endl;
@@ -95,7 +97,7 @@ int main() {
         // Пишем патч
         SIZE_T bytesWritten;
         if (WriteProcessMemory(hProcess, (LPVOID)targetAddr, patch.data(), patch.size(), &bytesWritten)) {
-            std::cout << "[+++] SUCCESS! Memory patched. Bytes written: " << bytesWritten << std::endl;
+            std::cout << "[+++] SUCCESS! Functions patched. Items set to 999999!" << std::endl;
         } else {
             std::cerr << "[!] ERROR: WriteProcessMemory failed. Code: " << GetLastError() << std::endl;
         }
@@ -108,6 +110,6 @@ int main() {
 
     CloseHandle(hProcess);
     std::cout << "\nWork finished." << std::endl;
-    system("pause"); // Финальная пауза
+    system("pause");
     return 0;
 }
