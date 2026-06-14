@@ -45,55 +45,69 @@ uintptr_t GetModuleBaseAddress(DWORD procId, const std::string& modName) {
 }
 
 int main() {
-    // Настройки — замени имя EXE на реальное
-    const std::string processName = "Game.exe"; 
+    // === НАСТРОЙКИ ===
+    const std::string processName = "ApproximatelyUp.exe"; 
     const std::string moduleName = "GameAssembly.dll";
-    const uintptr_t offset = 0xD41780;
     
-    // Инструкция mov [rsi+74], eax (89 46 74) меняем на NOP NOP NOP (90 90 90)
-    std::vector<unsigned char> patch = { 0x90, 0x90, 0x90 };
+    // Адрес инструкции 'sub edi, eax' (0xD41631)
+    const uintptr_t offset = 0x108EDC;                  
+    
+    // Заменяем начало функции на 'xor eax, eax; ret' (31 C0 C3)
+    std::vector<unsigned char> patch = { 0x31, 0xC0, 0xC3 }; 
+    // =================
 
-    std::cout << "Searching for process..." << std::endl;
+    std::cout << "[*] Searching for process: " << processName << "..." << std::endl;
     DWORD procId = GetProcId(processName);
+    
     if (!procId) {
-        std::cerr << "Process not found! Make sure the game is running." << std::endl;
+        std::cerr << "[!] ERROR: Process not found! Check the name." << std::endl;
+        system("pause");
         return 1;
     }
+    std::cout << "[+] Found Process ID: " << procId << std::endl;
 
+    std::cout << "[*] Searching for module: " << moduleName << "..." << std::endl;
     uintptr_t baseAddr = GetModuleBaseAddress(procId, moduleName);
+    
     if (!baseAddr) {
-        std::cerr << "Module " << moduleName << " not found!" << std::endl;
+        std::cerr << "[!] ERROR: Could not find " << moduleName << " in process memory." << std::endl;
+        system("pause");
         return 1;
     }
+    std::cout << "[+] Found " << moduleName << " at: 0x" << std::hex << baseAddr << std::endl;
 
     uintptr_t targetAddr = baseAddr + offset;
-    std::cout << "Target Address: 0x" << std::hex << targetAddr << std::endl;
+    std::cout << "[*] Target Patch Address: 0x" << std::hex << targetAddr << std::endl;
 
+    // Открываем процесс
     HANDLE hProcess = OpenProcess(PROCESS_ALL_ACCESS, FALSE, procId);
     if (!hProcess) {
-        std::cerr << "Failed to open process! Try running as Administrator." << std::endl;
+        std::cerr << "[!] ERROR: Failed to open process. Run as Administrator!" << std::endl;
+        system("pause");
         return 1;
     }
 
-    // Снимаем защиту памяти (разрешаем запись в область кода)
+    // Меняем права доступа на запись
     DWORD oldProtect;
+    std::cout << "[*] Attempting to change memory protection..." << std::endl;
     if (VirtualProtectEx(hProcess, (LPVOID)targetAddr, patch.size(), PAGE_EXECUTE_READWRITE, &oldProtect)) {
         
-        // Записываем патч
+        // Пишем патч
         SIZE_T bytesWritten;
         if (WriteProcessMemory(hProcess, (LPVOID)targetAddr, patch.data(), patch.size(), &bytesWritten)) {
-            std::cout << "Successfully patched! Infinite items active." << std::endl;
+            std::cout << "[+++] SUCCESS! Memory patched. Bytes written: " << bytesWritten << std::endl;
         } else {
-            std::cerr << "WriteProcessMemory failed. Error: " << GetLastError() << std::endl;
+            std::cerr << "[!] ERROR: WriteProcessMemory failed. Code: " << GetLastError() << std::endl;
         }
 
-        // Возвращаем защиту обратно
+        // Возвращаем права назад
         VirtualProtectEx(hProcess, (LPVOID)targetAddr, patch.size(), oldProtect, &oldProtect);
     } else {
-        std::cerr << "VirtualProtectEx failed. Error: " << GetLastError() << std::endl;
+        std::cerr << "[!] ERROR: VirtualProtectEx failed. Code: " << GetLastError() << std::endl;
     }
 
     CloseHandle(hProcess);
-    system("pause");
+    std::cout << "\nWork finished." << std::endl;
+    system("pause"); // Финальная пауза
     return 0;
 }
